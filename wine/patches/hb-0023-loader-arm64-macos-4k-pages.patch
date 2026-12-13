@@ -1,0 +1,49 @@
+Author: Gauthier Piarrette, for Highball (https://github.com/gauthierpiarrette/highball-engine)
+ Rebased onto this Wine by MetalHorizon, 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+Highball 0023 loader-arm64-macos-4k-pages: Guard pages and fine-grained memory protection broke on Apple silicon's 16 KB pages.
+
+(Highball's patch is a bare diff; the line above is its entry in Highball's README.)
+
+Snow Leopard Engine 1.6: rebased onto Wine 11.23 by MetalHorizon, 2026-12-04.
+---
+ dlls/ntdll/unix/loader.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 4f0a5e490996a94e9f1baf18a27181b225da5023..1f2ce27752e125f43dc0a4f0b53cf7558b76445e 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -453,8 +453,31 @@ char *get_alternate_wineloader( WORD machine )
+ }
+ 
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++/* Highball: macOS 26 lets an entitled loader run with 4 KB pages (posix_spawnattr_set_4k_page_size_np, the
++ * com.apple.developer.cross-architecture-support entitlement). Windows code assumes 4 KB protection granularity
++ * (guard pages, SMC detection), so every Wine process re-execs itself with the attribute. HB_NO_4K_PAGES=1 disables. */
++extern int posix_spawnattr_set_4k_page_size_np( const posix_spawnattr_t * ) __attribute__((weak_import));
++static void exec_with_4k_pages( char **argv )
++{
++    posix_spawnattr_t attr;
++    int ret;
++
++    if (getenv( "HB_NO_4K_PAGES" ) || !posix_spawnattr_set_4k_page_size_np) return;
++    posix_spawnattr_init( &attr );
++    posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC | _POSIX_SPAWN_DISABLE_ASLR );
++    if (!(ret = posix_spawnattr_set_4k_page_size_np( &attr )))
++        ret = posix_spawn( NULL, argv[0], NULL, &attr, argv, *_NSGetEnviron() );  /* returns only on failure */
++    posix_spawnattr_destroy( &attr );
++    fprintf( stderr, "wine: 4 KB page exec of %s failed: %d (%s), continuing with host pages\n", argv[0], ret, strerror(ret) );
++}
++#endif
++
+ static void preloader_exec( char **argv )
+ {
++#if defined(__APPLE__) && defined(__aarch64__)
++    exec_with_4k_pages( argv + 1 );
++#endif
+ #ifdef HAVE_WINE_PRELOADER
+     asprintf( &argv[0], "%s-preloader", argv[1] );
+ #ifdef __APPLE__

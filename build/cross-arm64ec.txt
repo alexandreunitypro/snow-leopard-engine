@@ -1,0 +1,16 @@
+[binaries]
+c = '/path/to/llvm-mingw/bin/arm64ec-w64-mingw32-clang'
+cpp = '/path/to/llvm-mingw/bin/arm64ec-w64-mingw32-clang++'
+ar = '/path/to/llvm-mingw/bin/llvm-ar'
+strip = '/path/to/llvm-mingw/bin/llvm-strip'
+windres = '/path/to/llvm-mingw/bin/arm64ec-w64-mingw32-windres'
+widl = '/path/to/llvm-mingw/bin/arm64ec-w64-mingw32-widl'
+
+[properties]
+needs_exe_wrapper = true
+
+[host_machine]
+system = 'windows'
+cpu_family = 'aarch64'
+cpu = 'arm64ec'
+endian = 'little'

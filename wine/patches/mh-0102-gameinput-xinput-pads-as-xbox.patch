@@ -1,0 +1,40 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+diff --git a/dlls/gameinput/gameinput.c b/dlls/gameinput/gameinput.c
+index b553171638381a01a47750e11dee961c4c820194..c6c3f16cce4212e9e792bb9eeeff57d6571d04ee 100644
+--- a/dlls/gameinput/gameinput.c
++++ b/dlls/gameinput/gameinput.c
+@@ -331,6 +331,14 @@ static const char *pad_name( WORD vid )
+ 
+ /* All the update functions are called with state_cs held. */
+ 
++/* WINE_GAMEINPUT_REAL_IDS=1: report each pad with its own vendor and product, as before MetalHorizon 1.0.4. */
++static BOOL real_ids(void)
++{
++    char value[4];
++    DWORD len = GetEnvironmentVariableA( "WINE_GAMEINPUT_REAL_IDS", value, sizeof(value) );
++    return len == 1 && value[0] == '1';
++}
++
+ static void update_pad( struct device *pad, uint64_t now )
+ {
+     XINPUT_CAPABILITIES_EX caps;
+@@ -348,6 +356,17 @@ static void update_pad( struct device *pad, uint64_t now )
+             version = caps.VersionNumber;
+         }
+         lstrcpynA( pad->name, pad_name( vid ), sizeof(pad->name) );
++        /* Every pad here reaches the game through XInput, in the Xbox layout. Reported with its own vendor, a
++         * PlayStation or third-party pad is a HID-family device to the game, which then reads it the HID way, through
++         * raw reports this backend does not produce, and gets nothing: Forza Horizon 6 showed a DualSense as connected
++         * and did nothing with it (MetalHorizon issue #15). So it is reported as what it is to the game, an Xbox One
++         * controller; its own name stays. */
++        if (vid != 0x045e && !real_ids())
++        {
++            TRACE( "pad %lu: %04x:%04x reported as an Xbox One controller\n", pad->slot, vid, pid );
++            vid = 0x045e;
++            pid = 0x02ea;
++        }
+         fill_device_info( pad, vid, pid, version );
+         pad->packet = ~0u;
+         TRACE( "pad %lu connected, %04x:%04x %s\n", pad->slot, vid, pid, pad->name );

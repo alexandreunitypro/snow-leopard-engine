@@ -1,0 +1,23 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 92f58172eff064a2b359f5b0c35cebd603f91acb..c918d9bb806ff72f150c8162fa5c19f29e5a28ab 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -414,7 +414,14 @@ static void init_paths(void)
+         bin_dir = build_relative_path( dll_dir, LIBDIR "/wine", BINDIR );
+         data_dir = build_relative_path( dll_dir, LIBDIR "/wine", DATADIR "/wine" );
+ #if defined(__APPLE__) && defined(__aarch64__)
+-        wineloader = build_path( ntdll_dir, "wine.app/Contents/MacOS/wine" );
++        /* Snow Leopard: the engine links lib/wine/aarch64-unix/wine to Highball's signed WineLoader.app, whose
++         * loader finds ntdll.so next to the path it was started from; 11.23's own wine.app only when that is absent */
++        wineloader = build_path( ntdll_dir, "wine" );
++        if (access( wineloader, X_OK ))
++        {
++            free( wineloader );
++            wineloader = build_path( ntdll_dir, "wine.app/Contents/MacOS/wine" );
++        }
+ #else
+         wineloader = build_path( ntdll_dir, "wine" );
+ #endif

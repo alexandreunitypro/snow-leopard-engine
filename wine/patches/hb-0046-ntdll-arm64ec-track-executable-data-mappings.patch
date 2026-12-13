@@ -1,0 +1,52 @@
+Author: Gauthier Piarrette, for Highball (https://github.com/gauthierpiarrette/highball-engine)
+ Rebased onto this Wine by MetalHorizon, 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+ntdll: Notify the ARM64EC emulator about non-image section protections.
+
+New executable data-section mappings were absent from FEX's executable
+intervals: VirtualQuery reported PAGE_EXECUTE_READ, but the first call
+faulted as non-executable. The map helper only reached its notification
+path during image loading, and then only for image sections.
+
+Report successful non-image mappings through the existing paired memory
+protection callbacks. Keep loader-only image notifications unchanged.
+Both NtMapViewOfSection and NtMapViewOfSectionEx use this helper. No new
+emulator export or game-specific behavior is required.
+
+Regression: tests/x64-fidelity/memtest.c, code.mapped_alias_flush.
+M4 control: 50 pass / 1 fail, execute AV on the first call.
+Patched: 51/0 in normal and full validation modes; context 546/0.
+Native Windows reference and FH6 gameplay verification remain pending.
+
+Snow Leopard Engine 1.6: rebased onto Wine 11.23 by MetalHorizon, 2026-12-04.
+---
+ dlls/ntdll/signal_arm64ec.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
+index e23c4c0f2ae083b88996b7dce6425cbb80e32f8e..eaf89dbbeb275d0aed5c5bcc3e837235179a9080 100644
+--- a/dlls/ntdll/signal_arm64ec.c
++++ b/dlls/ntdll/signal_arm64ec.c
+@@ -821,9 +821,20 @@ static void notify_map_view_of_section( HANDLE handle, void *addr, SIZE_T size,
+     SECTION_IMAGE_INFORMATION info;
+     NTSTATUS status;
+ 
++    if (!pNotifyMapViewOfSection && !pNotifyMemoryProtect) return;
++    if (NtQuerySection( handle, SectionImageInformation, &info, sizeof(info), NULL ))
++    {
++        /* Data-section mappings can also contain x64 code. They do not receive
++         * image notifications; report their protection to the emulator. */
++        if (pNotifyMemoryProtect)
++        {
++            pNotifyMemoryProtect( addr, size, protect, FALSE, 0 );
++            pNotifyMemoryProtect( addr, size, protect, TRUE, STATUS_SUCCESS );
++        }
++        return;
++    }
+     if (!pNotifyMapViewOfSection) return;
+     if (!NtCurrentTeb()->Tib.ArbitraryUserPointer) return;
+-    if (NtQuerySection( handle, SectionImageInformation, &info, sizeof(info), NULL )) return;
+     status = pNotifyMapViewOfSection( NULL, addr, NULL, size, alloc, protect );
+     if (NT_SUCCESS(status)) return;
+     NtUnmapViewOfSection( GetCurrentProcess(), addr );

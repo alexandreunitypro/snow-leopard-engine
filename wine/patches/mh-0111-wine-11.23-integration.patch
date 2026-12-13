@@ -1,0 +1,116 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+diff --git a/configure b/configure
+index 2e2be05eb2e7472329116976c03dca3be5b74a6f..ea9f91a19e2b8f5e5863f1a066c79eb97d82d291 100755
+--- a/configure
++++ b/configure
+@@ -1722,6 +1722,7 @@ enable_xaudio2_6
+ enable_xaudio2_7
+ enable_xaudio2_8
+ enable_xaudio2_9
++enable_xgameruntime
+ enable_xinput1_1
+ enable_xinput1_2
+ enable_xinput1_3
+@@ -23118,6 +23119,7 @@ wine_fn_config_makefile dlls/xaudio2_7/tests enable_tests
+ wine_fn_config_makefile dlls/xaudio2_8 enable_xaudio2_8
+ wine_fn_config_makefile dlls/xaudio2_8/tests enable_tests
+ wine_fn_config_makefile dlls/xaudio2_9 enable_xaudio2_9
++wine_fn_config_makefile dlls/xgameruntime enable_xgameruntime
+ wine_fn_config_makefile dlls/xinput1_1 enable_xinput1_1
+ wine_fn_config_makefile dlls/xinput1_2 enable_xinput1_2
+ wine_fn_config_makefile dlls/xinput1_3 enable_xinput1_3
+diff --git a/configure.ac b/configure.ac
+index 3ec970ee97874f3616ca92c1a9cd3dcc2bb18343..40c1bd2945c6af9192aa9e41812ab56e10d46698 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2716,7 +2716,6 @@ WINE_CONFIG_MAKEFILE(dlls/gameinput)
+ WINE_CONFIG_MAKEFILE(dlls/gameux)
+ WINE_CONFIG_MAKEFILE(dlls/gameux/tests)
+ WINE_CONFIG_MAKEFILE(dlls/gamingtcui)
+-WINE_CONFIG_MAKEFILE(dlls/xgameruntime)
+ WINE_CONFIG_MAKEFILE(dlls/gdi.exe16)
+ WINE_CONFIG_MAKEFILE(dlls/gdi32)
+ WINE_CONFIG_MAKEFILE(dlls/gdi32/tests)
+@@ -3469,6 +3468,7 @@ WINE_CONFIG_MAKEFILE(dlls/xaudio2_7/tests)
+ WINE_CONFIG_MAKEFILE(dlls/xaudio2_8)
+ WINE_CONFIG_MAKEFILE(dlls/xaudio2_8/tests)
+ WINE_CONFIG_MAKEFILE(dlls/xaudio2_9)
++WINE_CONFIG_MAKEFILE(dlls/xgameruntime)
+ WINE_CONFIG_MAKEFILE(dlls/xinput1_1)
+ WINE_CONFIG_MAKEFILE(dlls/xinput1_2)
+ WINE_CONFIG_MAKEFILE(dlls/xinput1_3)
+diff --git a/dlls/ntdll/Makefile.in b/dlls/ntdll/Makefile.in
+index b1fb31bac24355898d9ca3435db2500342b69407..e82174757d0a7013a24f66721bfc788780c44905 100644
+--- a/dlls/ntdll/Makefile.in
++++ b/dlls/ntdll/Makefile.in
+@@ -52,8 +52,8 @@ SOURCES = \
+ 	unix/env.c \
+ 	unix/file.c \
+ 	unix/loader.c \
+-	unix/msync.c \
+ 	unix/loadorder.c \
++	unix/msync.c \
+ 	unix/process.c \
+ 	unix/registry.c \
+ 	unix/security.c \
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 4b75f27cbe1f6c1d4ee6a1795c9fa8537d29f620..92f58172eff064a2b359f5b0c35cebd603f91acb 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -494,14 +494,9 @@ static void preloader_exec( char **argv )
+ #endif
+     execv( argv[0], argv );
+     free( argv[0] );
+-#elif defined(__APPLE__) && defined(__aarch64__)
+-    posix_spawnattr_t attr;
+-    posix_spawnattr_init( &attr );
+-    posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETEXEC );
+-    posix_spawnattr_set_4k_page_size_np( &attr );
+-    posix_spawn( NULL, argv[1], NULL, &attr, argv + 1, *_NSGetEnviron() );
+-    posix_spawnattr_destroy( &attr );
+ #endif
++    /* Snow Leopard (Wine 11.23): the 4 KB page exec of ARM64 macOS is Highball's exec_with_4k_pages() above (no ASLR,
++     * HB_NO_4K_PAGES, the same for the first process in pre_exec); 11.23's own copy of it is left out */
+     execv( argv[1], argv + 1 );
+ }
+ 
+diff --git a/include/wine/server_protocol.h b/include/wine/server_protocol.h
+index 076f4949f7cb664abde16fee98b7b9a3f39a637b..e7ca6527af84a341e5135bc5cfe4525078977359 100644
+--- a/include/wine/server_protocol.h
++++ b/include/wine/server_protocol.h
+@@ -6056,6 +6056,8 @@ struct get_inproc_sync_fd_reply
+     struct reply_header __header;
+     int           type;
+     unsigned int access;
++    unsigned int shm_idx;
++    char __pad_20[4];
+ };
+ 
+ 
+@@ -7225,6 +7227,6 @@ union generic_reply
+     struct alpc_create_port_reply alpc_create_port_reply;
+ };
+ 
+-#define SERVER_PROTOCOL_VERSION 988
++#define SERVER_PROTOCOL_VERSION 989
+ 
+ #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
+diff --git a/server/Makefile.in b/server/Makefile.in
+index 19d75d498539dbcee9f71a9b99c6ed576309eeef..ba05306db750255f7ca4b92be0023051a5159368 100644
+--- a/server/Makefile.in
++++ b/server/Makefile.in
+@@ -19,11 +19,11 @@ SOURCES = \
+ 	handle.c \
+ 	hook.c \
+ 	inproc_sync.c \
+-	msync.c \
+ 	mach.c \
+ 	mailslot.c \
+ 	main.c \
+ 	mapping.c \
++	msync.c \
+ 	mutex.c \
+ 	named_pipe.c \
+ 	object.c \

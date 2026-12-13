@@ -1,0 +1,24 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+diff --git a/dlls/kernelbase/package.c b/dlls/kernelbase/package.c
+index c6b5d080ba56796da2e0e35b9b5e5ee8c52e9d12..423e91019c1eec585f5b72c4b4962cc7dbac50eb 100644
+--- a/dlls/kernelbase/package.c
++++ b/dlls/kernelbase/package.c
+@@ -588,11 +588,11 @@ static LONG return_identity_string( const WCHAR *value, LONG none_error,
+ 
+     if (!length) return ERROR_INVALID_PARAMETER;
+     ensure_identity();
+-    if (!value)
+-    {
+-        *length = 0;
+-        return none_error;
+-    }
++    /* an unpackaged process: the error alone, *length left as the caller set it, as Windows' and CrossOver's
++     * answers leave it. Microsoft's Gaming Runtime then looks for MicrosoftGame.config beside the executable; with
++     * *length set to 0 it took the process for a packaged one and stopped with E_GAMERUNTIME_GAMECONFIG_BAD_FORMAT
++     * (a Steam game, issue #21). */
++    if (!value) return none_error;
+     needed = lstrlenW( value ) + 1;
+     if (*length < needed || !buffer)
+     {

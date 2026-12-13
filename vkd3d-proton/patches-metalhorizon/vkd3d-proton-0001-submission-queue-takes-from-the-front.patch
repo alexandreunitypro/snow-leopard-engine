@@ -1,0 +1,61 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: that of the project it changes.
+
+diff --git a/libs/vkd3d/command.c b/libs/vkd3d/command.c
+index 84976e6a..eea9399d 100644
+--- a/libs/vkd3d/command.c
++++ b/libs/vkd3d/command.c
+@@ -24300,9 +24300,18 @@ void d3d12_command_queue_enqueue_callback(struct d3d12_command_queue *queue, voi
+ static void d3d12_command_queue_add_submission_locked(struct d3d12_command_queue *queue,
+                                                       const struct d3d12_command_queue_submission *sub)
+ {
++    /* Snow Leopard: the pending submissions move to the front only when the
++     * array is full, not each time the worker takes one (that memmove was a
++     * quarter of the worker's time with a few thousand submissions queued) */
++    if (queue->submissions_head && queue->submissions_head + queue->submissions_count == queue->submissions_size)
++    {
++        memmove(queue->submissions, queue->submissions + queue->submissions_head,
++                queue->submissions_count * sizeof(*queue->submissions));
++        queue->submissions_head = 0;
++    }
+     vkd3d_array_reserve((void**)&queue->submissions, &queue->submissions_size,
+-                        queue->submissions_count + 1, sizeof(*queue->submissions));
+-    queue->submissions[queue->submissions_count++] = *sub;
++                        queue->submissions_head + queue->submissions_count + 1, sizeof(*queue->submissions));
++    queue->submissions[queue->submissions_head + queue->submissions_count++] = *sub;
+     pthread_cond_signal(&queue->queue_cond);
+ }
+ 
+@@ -24395,8 +24404,8 @@ static void *d3d12_command_queue_submission_worker_main(void *userdata)
+             pthread_cond_wait(&queue->queue_cond, &queue->queue_lock);
+ 
+         queue->submissions_count--;
+-        submission = queue->submissions[0];
+-        memmove(queue->submissions, queue->submissions + 1, queue->submissions_count * sizeof(submission));
++        submission = queue->submissions[queue->submissions_head];
++        queue->submissions_head = queue->submissions_count ? queue->submissions_head + 1 : 0;
+         pthread_mutex_unlock(&queue->queue_lock);
+ 
+         if (submission.type != VKD3D_SUBMISSION_BIND_SPARSE)
+@@ -24561,6 +24570,7 @@ static HRESULT d3d12_command_queue_init(struct d3d12_command_queue *queue,
+     queue->submissions = NULL;
+     queue->submissions_count = 0;
+     queue->submissions_size = 0;
++    queue->submissions_head = 0;
+     queue->drain_count = 0;
+     queue->queue_drain_count = 0;
+ 
+diff --git a/libs/vkd3d/vkd3d_private.h b/libs/vkd3d/vkd3d_private.h
+index 121dd86a..d1f423aa 100644
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -3698,6 +3698,9 @@ struct d3d12_command_queue
+     struct d3d12_command_queue_submission *submissions;
+     size_t submissions_count;
+     size_t submissions_size;
++    /* Snow Leopard: the first pending submission is submissions[submissions_head]:
++     * the worker takes from the front without moving the others */
++    size_t submissions_head;
+     uint64_t drain_count;
+     uint64_t queue_drain_count;
+ 

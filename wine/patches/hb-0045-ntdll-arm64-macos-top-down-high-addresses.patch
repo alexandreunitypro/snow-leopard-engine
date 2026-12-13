@@ -1,0 +1,92 @@
+Author: Gauthier Piarrette, for Highball (https://github.com/gauthierpiarrette/highball-engine)
+ Rebased onto this Wine by MetalHorizon, 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+ntdll: Prefer high addresses for Windows top-down allocations on arm64 macOS.
+
+The arm64 loader reserves only the low PAGEZERO area. Searching reserved
+areas first puts FEX's large allocator reservations immediately above PE
+images, exhausting the limited space for nearby generated code. Search
+free addresses above 4 GB first for Windows MEM_TOP_DOWN requests, respecting
+the caller's bounds and alignment. Retain reserved-area fallback, explicit
+address handling and allocations constrained below 4 GB.
+
+Keep Wine's internal mapping policy: moving its native syscall/first-thread
+stack to the top of the address space caused posix_spawn to fail with EFAULT
+in the M4 test. This policy change belongs at the Windows allocation API.
+
+Regression: tests/x64-fidelity/topdown.c compares an unbounded top-down
+allocation against a known available high range and checks low bounds.
+
+Snow Leopard Engine 1.6: rebased onto Wine 11.23 by MetalHorizon, 2026-12-04.
+---
+ dlls/ntdll/unix/virtual.c | 35 ++++++++++++++++++++++++++++++-----
+ 1 file changed, 30 insertions(+), 5 deletions(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 5faf03a96d0a38f9c1e8d42737fea5ed94ee14fc..e66e196db88cdd11d11018f242584506298b5f8f 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -2213,9 +2213,10 @@ failed:
+  * Create a view and mmap the corresponding memory area.
+  * virtual_mutex must be held by caller.
+  */
+-static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+-                          unsigned int alloc_type, unsigned int vprot,
+-                          ULONG_PTR limit_low, ULONG_PTR limit_high, size_t align_mask )
++static NTSTATUS map_view_ex( struct file_view **view_ret, void *base, size_t size,
++                             unsigned int alloc_type, unsigned int vprot,
++                             ULONG_PTR limit_low, ULONG_PTR limit_high, size_t align_mask,
++                             BOOL prefer_high )
+ {
+     int top_down = alloc_type & MEM_TOP_DOWN;
+     void *ptr;
+@@ -2277,6 +2278,19 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+         if (limit_high && (void *)limit_high < end) end = (char *)limit_high + 1;
+         if (top_down && limit_high == user_space_wow_limit) end = (char *)end - top_down_wow_offset;
+ 
++#if defined(__APPLE__) && defined(__aarch64__)
++        /* The arm64 loader reserves only low memory. Windows top-down requests
++         * must search high addresses before consuming the space near PE images.
++         * Internal Wine mappings retain their existing placement policy. */
++        if (prefer_high && top_down && end > (void *)limit_4g &&
++            (ptr = map_free_area( max( start, (void *)limit_4g ), end, host_size,
++                                  top_down, unix_prot, align_mask )))
++        {
++            TRACE( "got top-down mem above 4GB %p-%p\n", ptr, (char *)ptr + size );
++            goto done;
++        }
++#endif
++
+         if ((ptr = alloc_reserved_area( start, end, host_size, top_down, unix_prot, align_mask )))
+         {
+             TRACE( "got mem in reserved area %p-%p\n", ptr, (char *)ptr + size );
+@@ -2300,6 +2314,17 @@ static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
+ }
+ 
+ 
++/* Wine's own mappings also use MEM_TOP_DOWN, notably its native signal and
++ * syscall stacks. Keep their reserved-area preference separate from the API. */
++static NTSTATUS map_view( struct file_view **view_ret, void *base, size_t size,
++                          unsigned int alloc_type, unsigned int vprot,
++                          ULONG_PTR limit_low, ULONG_PTR limit_high, size_t align_mask )
++{
++    return map_view_ex( view_ret, base, size, alloc_type, vprot, limit_low, limit_high,
++                        align_mask, FALSE );
++}
++
++
+ /***********************************************************************
+  *           map_file_into_view
+  *
+@@ -5230,8 +5255,8 @@ static NTSTATUS allocate_virtual_memory( void **ret, SIZE_T *size_ptr, ULONG typ
+ 
+             if (vprot & VPROT_WRITECOPY) status = STATUS_INVALID_PAGE_PROTECTION;
+             else if (is_dos_memory) status = allocate_dos_memory( &view, vprot );
+-            else status = map_view( &view, base, size, type, vprot, limit_low, limit_high,
+-                                    align ? align - 1 : granularity_mask );
++            else status = map_view_ex( &view, base, size, type, vprot, limit_low, limit_high,
++                                       align ? align - 1 : granularity_mask, TRUE );
+ 
+             if (status == STATUS_SUCCESS)
+             {

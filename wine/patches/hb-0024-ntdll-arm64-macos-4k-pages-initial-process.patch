@@ -1,0 +1,30 @@
+Author: Gauthier Piarrette, for Highball (https://github.com/gauthierpiarrette/highball-engine)
+ Rebased onto this Wine by MetalHorizon, 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+Highball 0024 ntdll-arm64-macos-4k-pages-initial-process: The first program of a session kept 16 KB pages.
+
+(Highball's patch is a bare diff; the line above is its entry in Highball's README.)
+
+Snow Leopard Engine 1.6: rebased onto Wine 11.23 by MetalHorizon, 2026-12-04.
+---
+ dlls/ntdll/unix/loader.c | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index 1f2ce27752e125f43dc0a4f0b53cf7558b76445e..7a3878839230131d99756a7be3795c6b47f1b141 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -2009,6 +2009,12 @@ static int pre_exec(void)
+         setenv( "DYLD_LIBRARY_PATH", path, 1 );
+         return 1;
+     }
++#if defined(__aarch64__)
++    /* Highball: a process started by a shell or a launcher does not pass through exec_wineloader, so the 4 KB page
++     * exec in preloader_exec only ever ran for child processes and the main program kept the host's 16 KB pages.
++     * Exec when this process still has 16 KB pages; the spawned image runs with 4 KB and takes the no-exec path. */
++    if (getpagesize() != 4096 && !getenv( "HB_NO_4K_PAGES" ) && posix_spawnattr_set_4k_page_size_np) return 1;
++#endif
+ #ifdef HAVE_WINE_PRELOADER
+     return 1;
+ #else

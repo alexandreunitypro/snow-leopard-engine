@@ -1,0 +1,39 @@
+Author: Gauthier Piarrette, for Highball (https://github.com/gauthierpiarrette/highball-engine)
+ Rebased onto this Wine by MetalHorizon, 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+ntdll: Preserve guard faults in ARM64 macOS W^X handling.
+
+The W^X fault fast path runs before normal guard-page handling. An executable
+writable guard page therefore accepted writes while retaining PAGE_GUARD,
+instead of reporting the one-shot write exception. Let guard accesses reach
+the existing guard/stack-growth handling before flipping host permissions.
+
+Snow Leopard Engine 1.6: rebased onto Wine 11.23 by MetalHorizon, 2026-12-04.
+---
+ dlls/ntdll/unix/virtual.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index e66e196db88cdd11d11018f242584506298b5f8f..2ea156fbfa5b86870385447712e80e72dde4e939 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -4713,7 +4713,8 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+     vprot = get_host_page_vprot( page );
+ 
+ #ifdef HB_JIT
+-    if (is_jit_addr( addr ) && (err == EXCEPTION_WRITE_FAULT || err == EXCEPTION_EXECUTE_FAULT))
++    if (!(vprot & VPROT_GUARD) && is_jit_addr( addr ) &&
++        (err == EXCEPTION_WRITE_FAULT || err == EXCEPTION_EXECUTE_FAULT))
+     {
+         int prot = (err == EXCEPTION_WRITE_FAULT) ? PROT_READ | PROT_WRITE : PROT_READ | PROT_EXEC;
+         mprotect( page, host_page_size, prot );
+@@ -4722,7 +4723,7 @@ NTSTATUS virtual_handle_fault( struct thread_data *data, EXCEPTION_RECORD *rec,
+     }
+     /* a 16K host page holding both code and writable data (4K-aligned PE sections) cannot be RWX on
+      * arm64 macOS: flip it between read-write and read-execute on each kind of fault */
+-    if (!is_jit_addr( addr ) && is_vprot_exec_write( vprot ) &&
++    if (!(vprot & VPROT_GUARD) && !is_jit_addr( addr ) && is_vprot_exec_write( vprot ) &&
+         (err == EXCEPTION_WRITE_FAULT || err == EXCEPTION_EXECUTE_FAULT))
+     {
+         int prot = (err == EXCEPTION_WRITE_FAULT) ? PROT_READ | PROT_WRITE : PROT_READ | PROT_EXEC;

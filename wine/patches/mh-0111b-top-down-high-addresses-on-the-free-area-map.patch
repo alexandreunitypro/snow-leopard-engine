@@ -1,0 +1,27 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 0ab817337ef0faf0e015d030a57afd159b47c00e..73d971be338f7288d7037bf1b1fdb10b30049a23 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -2331,15 +2331,15 @@ static NTSTATUS map_view_ex( struct file_view **view_ret, void *base, size_t siz
+         /* The arm64 loader reserves only low memory. Windows top-down requests
+          * must search high addresses before consuming the space near PE images.
+          * Internal Wine mappings retain their existing placement policy. */
++        /* Snow Leopard (Wine 11.23): through 11.23's free area map, as the generic path below */
+         if (prefer_high && top_down && end > (void *)limit_4g &&
+-            (ptr = map_free_area( max( start, (void *)limit_4g ), end, host_size,
+-                                  top_down, unix_prot, align_mask )))
++            (ptr = alloc_free_area( max( start, (void *)limit_4g ), end, host_size,
++                                    top_down, unix_prot, align_mask )))
+         {
+             TRACE( "got top-down mem above 4GB %p-%p\n", ptr, (char *)ptr + size );
+-            goto done;
+         }
++        else
+ #endif
+-
+         if ((ptr = alloc_reserved_area( start, end, host_size, top_down, unix_prot, align_mask )))
+         {
+             TRACE( "got mem in reserved area %p-%p\n", ptr, (char *)ptr + size );

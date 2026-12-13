@@ -1,0 +1,15 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: that of the project it changes.
+
+diff --git a/scratch_pool.hpp b/scratch_pool.hpp
+index 24fe09be..bf067d6e 100644
+--- a/scratch_pool.hpp
++++ b/scratch_pool.hpp
+@@ -26,6 +26,7 @@
+ #define DXIL_SPV_SCRATCH_POOL_H_
+ 
+ #include "thread_local_allocator.hpp"
++#include <exception>
+ 
+ namespace dxil_spv
+ {

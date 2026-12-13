@@ -1,0 +1,19 @@
+Author: MetalHorizon (alexandreunitypro), 2026.
+License: LGPL-2.1-or-later, as Wine.
+
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index 6390a5aa8d60c1f38f4802ceb58b5ce9ffca80f2..0ab817337ef0faf0e015d030a57afd159b47c00e 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -1963,6 +1963,11 @@ static BOOL set_vprot( struct file_view *view, void *base, size_t size, BYTE vpr
+         if (enable_write_exceptions && is_vprot_exec_write( vprot )) vprot |= VPROT_WRITEWATCH;
+         else if (use_kernel_writewatch && view->protect & VPROT_WRITEWATCH) vprot &= ~VPROT_WRITEWATCH;
+         set_page_vprot( base, size, vprot );
++        /* Snow Leopard: whole host pages that now all have one protection need one mprotect, the very call
++         * mprotect_range's scan of every page ends with (a thread's start under FEX reserves and commits tens of
++         * thousands of pages: the scan was a sixth of its time) */
++        if (size && !((UINT_PTR)base & host_page_mask) && !(size & host_page_mask))
++            return !mprotect_exec( base, size, get_unix_prot( vprot ) );
+     }
+     return !mprotect_range( base, size, 0, 0 );
+ }
