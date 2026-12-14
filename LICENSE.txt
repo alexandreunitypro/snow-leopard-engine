@@ -1,0 +1,29 @@
+Snow Leopard Engine
+
+Wine and all changes made to it, MetalHorizon's included, are licensed to everyone under the GNU Lesser General Public
+License, version 2.1 or later (licenses/wine/COPYING.LIB).
+vkd3d-proton and all changes made to it, MetalHorizon's included, are licensed to everyone under the GNU Lesser General
+Public License, version 2.1 (licenses/vkd3d-proton-COPYING).
+
+Source code. The complete corresponding source of both, with the patches and the build scripts, is on the same page as
+each engine: snow-leopard-engine-<version>-source.tar.xz, at
+https://github.com/alexandreunitypro/snow-leopard-engine/releases
+
+Other components keep their own licences, listed in licenses/README.txt. Nothing in this file restricts what those
+licences allow, including changing the LGPL components and reverse engineering to debug such changes.
+
+The parts that are MetalHorizon's own and belong to none of these components (engine/lib/mh-d3dmetal) are
+Copyright (c) 2026 alexandreunitypro, all rights reserved. They may be used and redistributed unmodified, free of charge.
+
+Provided "as is", without warranty of any kind, to the extent the law allows.
+
+Patch credits
+- Highball (Gauthier Piarrette and contributors): the arm64 patches to Wine, the patches to FEX, vkd3d-proton, DXVK and
+  KosmicKrisp. https://github.com/gauthierpiarrette/highball-engine
+- prsloan: the dual-stack socket fix online play depends on (highball-engine pull request 40, LGPL-2.1-or-later).
+- ineshd (Inesh Dey) and Tarik Caramanico: patches to FEX.
+- steamac (FX GAMES FZ LLC and contributors): patches to KosmicKrisp.
+- Marc-Aurel Zent: msync, after Zebediah Figura's esync.
+- CodeWeavers: D3DMetal window support and GPU scheduling, from CrossOver's published sources.
+- Olivia Ryan and the xodus project, icex (Ferestre): the Xbox Gaming Runtime.
+- The Wine, FEX, Mesa, vkd3d-proton, DXVK and GStreamer projects.

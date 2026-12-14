@@ -52,6 +52,6 @@ The patches to Wine and vkd3d-proton from an earlier release of the engine, each
 | [`vkd3d-proton`](vkd3d-proton) | The patches to vkd3d-proton and its shader compiler, Highball's and MetalHorizon's |
 | [`build`](build) | The build scripts, and where the original sources come from |
 
-The complete archive, with the original sources, is [on that release's page](../../releases/tag/snow-leopard-engine-1.6.0).
+**The complete source of every release is beside its download**, as `snow-leopard-engine-<version>-source.tar.xz`, on the [releases page](../../releases). It holds Wine and vkd3d-proton as built, every patch, and the build scripts.
 
-Wine and its patches are under the LGPL-2.1-or-later ([text](wine/COPYING.LIB)), vkd3d-proton and its patches under the LGPL-2.1 ([text](vkd3d-proton/COPYING)). The engine's other components keep their own licences.
+Wine and its patches are under the LGPL-2.1-or-later ([text](wine/COPYING.LIB)), vkd3d-proton and its patches under the LGPL-2.1 ([text](vkd3d-proton/COPYING)). MetalHorizon's own changes to them are under the same licences. The engine's other components keep their own licences. See [LICENSE.txt](LICENSE.txt).
